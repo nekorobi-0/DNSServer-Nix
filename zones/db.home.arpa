@@ -1,11 +1,11 @@
 $ORIGIN home.arpa.
 $TTL 300
 @   IN SOA ns.home.arpa. hostmaster.home.arpa. (
-        2026112901 ; serial
+        2026113001 ; serial
         3600       ; refresh
         600        ; retry
         604800     ; expire
         300        ; negative cache TTL
 )
 @   IN NS  ns.home.arpa.
-ns  IN A   192.168.1.53
+ns  IN A   192.168.0.126

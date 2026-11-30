@@ -5,7 +5,7 @@
 ## 初回セットアップ
 
 1. Proxmox VE で NixOS の x86_64 テンプレートから非特権 LXC を作り、`nesting=1` を有効にします。コンテナの IP、ゲートウェイ、名前解決は Proxmox 側で設定します。コンテナ自身の上流 DNS には、起動時に使える別のリゾルバーを指定します。
-2. [hosts/dns.nix](hosts/dns.nix) の `cacheClients`、`upstreams` と、[ゾーンファイル](zones/db.home.arpa) の `ns` の IP を環境に合わせます。サンプルは LAN `192.168.1.0/24`、コンテナ IP `192.168.1.53` です。ゾーン名を変える場合は `zone`、`zoneFile` とゾーンファイル内の名前を合わせます。レコード更新時は SOA シリアルも増やします。
+2. [hosts/dns.nix](hosts/dns.nix) の `cacheClients`、`upstreams` と、[ゾーンファイル](zones/db.home.arpa) の `ns` の IP を環境に合わせます。現在の構成は LAN `192.168.0.0/24`、コンテナ IP `192.168.0.126` です。ゾーン名を変える場合は `zone`、`zoneFile` とゾーンファイル内の名前を合わせます。レコード更新時は SOA シリアルも増やします。
 3. ホスト側のファイアウォールで、DNS を提供するネットワークからの UDP／TCP 53 番を許可します。サンプルの `home.arpa.` なら LAN からのアクセスに絞ります。コンテナからは GitHub と Nix の配布先への HTTPS、上流 DNS への UDP／TCP 53 番を許可します。
 4. `pct enter <CTID>` でコンテナに入り、このリポジトリの作業ツリーを配置して初回だけ手動で反映します。既存コンテナに適用する場合は、既存の `system.stateVersion` を引き継ぎます。
 
@@ -56,10 +56,10 @@ LXC は実行時点の `main` を取得します。連続 push や古いジョ�
 許可した LAN クライアントから以下を実行します。SOA には `aa` フラグが付き、存在しない管理ゾーン内の名前には `NXDOMAIN` が返ります。同じ外部名を続けて問い合わせると、キャッシュされた回答の TTL は残り時間になります。許可 CIDR の外から外部名を問い合わせた場合は `REFUSED` が返ります。
 
 ```sh
-dig @192.168.1.53 home.arpa. SOA +norecurse
-dig @192.168.1.53 home.arpa. SOA +norecurse +tcp
-dig @192.168.1.53 missing.home.arpa. A +norecurse
-dig @192.168.1.53 example.org. A
+dig @192.168.0.126 home.arpa. SOA +norecurse
+dig @192.168.0.126 home.arpa. SOA +norecurse +tcp
+dig @192.168.0.126 missing.home.arpa. A +norecurse
+dig @192.168.0.126 example.org. A
 ```
 
 ```sh
