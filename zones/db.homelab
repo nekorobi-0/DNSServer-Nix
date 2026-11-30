@@ -1,7 +1,7 @@
 $ORIGIN homelab.
 $TTL 300
 @   IN SOA ns.homelab. hostmaster.homelab. (
-        2026113002 ; serial
+        2026113003 ; serial
         3600       ; refresh
         600        ; retry
         604800     ; expire
@@ -9,3 +9,10 @@ $TTL 300
 )
 @   IN NS  ns.homelab.
 ns  IN A   192.168.0.126
+
+proxmox00  IN A  192.168.0.241
+proxmox01  IN A  192.168.0.240
+proxmox02  IN A  192.168.0.242
+proxmox03  IN A  192.168.0.243
+proxmox04  IN A  192.168.0.244
+nec-ap0    IN A  192.168.0.10
