@@ -1,12 +1,12 @@
 # NixOS LXC 上の CoreDNS
 
-1 台の NixOS LXC で CoreDNS を動かし、同じ IP の UDP／TCP 53 番で権威 DNS とキャッシュ DNS を提供します。`home.arpa.` 以下にはゾーンファイルから権威応答を返します。それ以外の問い合わせは、許可した送信元に限り上流 DNS に転送してキャッシュします。
+1 台の NixOS LXC で CoreDNS を動かし、同じ IP の UDP／TCP 53 番で権威 DNS とキャッシュ DNS を提供します。`homelab.` 以下にはゾーンファイルから権威応答を返します。それ以外の問い合わせは、許可した送信元に限り上流 DNS に転送してキャッシュします。
 
 ## 初回セットアップ
 
 1. Proxmox VE で NixOS の x86_64 テンプレートから非特権 LXC を作り、`nesting=1` を有効にします。コンテナの IP とゲートウェイは Proxmox 側で設定します。構成適用前に名前解決が必要な場合は、Proxmox 側でも起動時に使える上流 DNS を指定します。
-2. [hosts/dns.nix](hosts/dns.nix) の `cacheClients`、`upstreams` と、[ゾーンファイル](zones/db.home.arpa) の `ns` の IP を環境に合わせます。`upstreams` は CoreDNS の転送先とコンテナ自身の名前解決に使います。現在の構成は LAN `192.168.0.0/24`、コンテナ IP `192.168.0.126` です。ゾーン名を変える場合は `zone`、`zoneFile` とゾーンファイル内の名前を合わせます。レコード更新時は SOA シリアルも増やします。
-3. ホスト側のファイアウォールで、DNS を提供するネットワークからの UDP／TCP 53 番を許可します。サンプルの `home.arpa.` なら LAN からのアクセスに絞ります。コンテナからは GitHub と Nix の配布先への HTTPS、上流 DNS への UDP／TCP 53 番を許可します。
+2. [hosts/dns.nix](hosts/dns.nix) の `cacheClients`、`upstreams` と、[ゾーンファイル](zones/db.homelab) の `ns` の IP を環境に合わせます。`upstreams` は CoreDNS の転送先とコンテナ自身の名前解決に使います。現在の構成は LAN `192.168.0.0/24`、コンテナ IP `192.168.0.126` です。ゾーン名を変える場合は `zone`、`zoneFile` とゾーンファイル内の名前を合わせます。レコード更新時は SOA シリアルも増やします。
+3. ホスト側のファイアウォールで、DNS を提供するネットワークからの UDP／TCP 53 番を許可します。`homelab.` を使う LAN からのアクセスに絞ります。コンテナからは GitHub と Nix の配布先への HTTPS、上流 DNS への UDP／TCP 53 番を許可します。
 4. `pct enter <CTID>` でコンテナに入り、このリポジトリの作業ツリーを配置して初回だけ手動で反映します。既存コンテナに適用する場合は、既存の `system.stateVersion` を引き継ぎます。
 
    ```sh
@@ -50,9 +50,9 @@ LXC 内でビルドできるよう Nix のビルドサンドボックスを既�
 許可した LAN クライアントから以下を実行します。SOA には `aa` フラグが付き、存在しない管理ゾーン内の名前には `NXDOMAIN` が返ります。同じ外部名を続けて問い合わせると、キャッシュされた回答の TTL は残り時間になります。許可 CIDR の外から外部名を問い合わせた場合は `REFUSED` が返ります。
 
 ```sh
-dig @192.168.0.126 home.arpa. SOA +norecurse
-dig @192.168.0.126 home.arpa. SOA +norecurse +tcp
-dig @192.168.0.126 missing.home.arpa. A +norecurse
+dig @192.168.0.126 homelab. SOA +norecurse
+dig @192.168.0.126 homelab. SOA +norecurse +tcp
+dig @192.168.0.126 missing.homelab. A +norecurse
 dig @192.168.0.126 example.org. A
 ```
 

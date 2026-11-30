@@ -1,8 +1,8 @@
 { lib, modulesPath, pkgs, ... }:
 
 let
-  zone = "home.arpa";
-  zoneFile = ../zones/db.home.arpa;
+  zone = "homelab";
+  zoneFile = ../zones/db.homelab;
   cacheClients = [ "127.0.0.1/32" "::1/128" "192.168.0.0/24" ];
   upstreams = [ "1.1.1.1" "1.0.0.1" ];
 

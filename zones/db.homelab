@@ -1,11 +1,11 @@
-$ORIGIN home.arpa.
+$ORIGIN homelab.
 $TTL 300
-@   IN SOA ns.home.arpa. hostmaster.home.arpa. (
-        2026113001 ; serial
+@   IN SOA ns.homelab. hostmaster.homelab. (
+        2026113002 ; serial
         3600       ; refresh
         600        ; retry
         604800     ; expire
         300        ; negative cache TTL
 )
-@   IN NS  ns.home.arpa.
+@   IN NS  ns.homelab.
 ns  IN A   192.168.0.126
