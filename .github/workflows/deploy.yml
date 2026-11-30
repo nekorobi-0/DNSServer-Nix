@@ -1,0 +1,41 @@
+name: Build and deploy DNS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: dns-lxc-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Build and activate in the LXC container
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.DNS_DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ vars.DNS_DEPLOY_PORT }}
+          DEPLOY_KEY: ${{ secrets.DNS_DEPLOY_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DNS_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          : "${DEPLOY_HOST:?Set DNS_DEPLOY_HOST}"
+          : "${DEPLOY_KEY:?Set DNS_DEPLOY_KEY}"
+          : "${DEPLOY_KNOWN_HOSTS:?Set DNS_DEPLOY_KNOWN_HOSTS}"
+
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+
+          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+            -o "UserKnownHostsFile=$ssh_dir/known_hosts" \
+            -i "$ssh_dir/key" -p "${DEPLOY_PORT:-22}" -l dns-deploy -- "$DEPLOY_HOST"
