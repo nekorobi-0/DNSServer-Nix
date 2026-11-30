@@ -26,6 +26,7 @@ in
   networking.nameservers = upstreams;
   services.resolved.enable = false;
   users.users.root.initialHashedPassword = "!";
+  users.users.root.openssh.authorizedKeys.keyFiles = [ ../keys/nekorobi-0.pub ];
 
   nix.settings = {
     experimental-features = [ "nix-command" "flakes" ];

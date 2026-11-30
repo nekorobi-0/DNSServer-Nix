@@ -24,16 +24,19 @@ in
     allowSFTP = false;
     authorizedKeysInHomedir = false;
     settings = {
-      AllowUsers = [ deployUser ];
+      AllowUsers = [ "root" deployUser ];
       AuthenticationMethods = "publickey";
       DisableForwarding = true;
-      ForceCommand = toString deployCommand;
-      PermitTTY = false;
       PermitUserRC = false;
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
-      PermitRootLogin = "no";
+      PermitRootLogin = "prohibit-password";
     };
+    extraConfig = ''
+      Match User ${deployUser}
+        ForceCommand ${deployCommand}
+        PermitTTY no
+    '';
   };
 
   security.polkit = {

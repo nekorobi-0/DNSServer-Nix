@@ -15,7 +15,9 @@
    systemctl status coredns
    ```
 
-管理操作は Proxmox 側のコンソールで行います。SSH はデプロイの起動専用です。LXC 内でビルドできるよう Nix のビルドサンドボックスを既定で外しています。ホスト側の設定でビルドに必要な名前空間を利用できる場合は、`nix.settings.sandbox = true;` に変更できます。[NixOS の Proxmox LXC モジュール](https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/virtualisation/proxmox-lxc.nix)
+管理操作は Proxmox のコンソール、または `ssh root@192.168.0.126` で行えます。root の SSH 認証には、GitHub の `nekorobi-0` アカウントから取得した [公開鍵](keys/nekorobi-0.pub) を使います。GitHub で鍵を更新したときは、このファイルも更新して構成を反映します。`dns-deploy` の SSH セッションはデプロイの起動専用です。
+
+LXC 内でビルドできるよう Nix のビルドサンドボックスを既定で外しています。ホスト側の設定でビルドに必要な名前空間を利用できる場合は、`nix.settings.sandbox = true;` に変更できます。[NixOS の Proxmox LXC モジュール](https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/virtualisation/proxmox-lxc.nix)
 
 ## GitHub Actions
 
