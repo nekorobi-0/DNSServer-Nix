@@ -7,6 +7,7 @@ let
   repository = "https://github.com/nekorobi-0/DNSServer-Nix.git";
   nix = lib.getExe' config.nix.package "nix";
   nixEnv = lib.getExe' config.nix.package "nix-env";
+  tailscale = lib.getExe config.services.tailscale.package;
   deployCommand = pkgs.writeShellScript "request-dns-deploy" ''
     exec ${lib.getExe' pkgs.systemd "systemctl"} --no-ask-password start dns-deploy.service
   '';
@@ -58,6 +59,27 @@ in
   services.tailscale = {
     enable = true;
     interfaceName = "userspace-networking";
+  };
+
+  systemd.services.dns-deploy-serve = {
+    description = "Serve the DNS deployment receiver on the tailnet";
+    wantedBy = [ "multi-user.target" ];
+    requires = [ "tailscaled.service" "dns-deploy-hook.service" ];
+    after = [ "tailscaled.service" "dns-deploy-hook.service" ];
+    partOf = [ "tailscaled.service" ];
+    unitConfig = {
+      ConditionPathExists = tokenFile;
+      StartLimitIntervalSec = 0;
+    };
+    preStart = ''
+      ${tailscale} status --json --peers=false | ${lib.getExe pkgs.jq} -e '.BackendState == "Running"' >/dev/null
+      ${tailscale} set --hostname=dns-deploy --accept-dns=false
+    '';
+    serviceConfig = {
+      ExecStart = "${tailscale} serve --yes --https=443 http://127.0.0.1:8787";
+      Restart = "on-failure";
+      RestartSec = "30s";
+    };
   };
 
   systemd.services.dns-deploy-hook = {

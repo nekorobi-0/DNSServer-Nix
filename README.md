@@ -23,16 +23,14 @@ LXC 内でビルドできるよう Nix のビルドサンドボックスを既�
 
 `main` への push では NixOS 構成をビルドし、ゾーンファイルを検証します。デプロイを有効にすると、検証後に Tailscale GitHub Action が一時ノードを作り、CT の非公開 HTTPS エンドポイントに検証済みのコミット SHA を送ります。
 
-1. CT を tailnet に参加させます。tailnet で MagicDNS と HTTPS を有効にし、CT のデバイスに `tag:dns-deploy` を付けます。Tailscale Serve が CT のループバック上の受信サービスへ転送します。[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
+1. CT を tailnet に参加させます。tailnet で MagicDNS と HTTPS を有効にし、CT のデバイスに `tag:dns-deploy` を付けます。[Nix 構成](modules/deploy.nix) が Tailscale Serve を起動し、HTTPS の TCP 443 から CT のループバック上の受信サービスへ転送します。[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
 
    ```sh
    tailscale up --hostname=dns-deploy --accept-dns=false
-   tailscale serve --bg --https=443 http://127.0.0.1:8787
-   tailscale serve status
    ```
 
 2. Tailscale 側に `tag:dns-ci` と GitHub Actions 用の OIDC フェデレーテッド ID を作成します。**Auth Keys → Write** を付与し、このリポジトリの `main` に対応する `repo:nekorobi-0/DNSServer-Nix:ref:refs/heads/main` にサブジェクトを絞ります。tailnet のアクセスルールでは `tag:dns-ci` から `tag:dns-deploy` の `tcp:443` に接続できるようにします。`main` への変更は CT で root 権限で反映されるため、`main` を保護します。フォークで使う場合は [modules/deploy.nix](modules/deploy.nix) の取得先も変更します。[Tailscale GitHub Action の設定](https://tailscale.com/docs/integrations/github/github-action)
-3. CT の `/etc/dns-deploy/token` と GitHub Actions の `DNS_DEPLOY_TOKEN` に、同じデプロイ通知用トークンを設定します。CT 側のファイルは root 所有の `0600` にします。設定後、CT で `systemctl start dns-deploy-hook` を実行します。
+3. CT の `/etc/dns-deploy/token` と GitHub Actions の `DNS_DEPLOY_TOKEN` に、同じデプロイ通知用トークンを設定します。CT 側のファイルは root 所有の `0600` にします。設定後、CT で `systemctl start dns-deploy-serve` を実行し、`tailscale serve status` で HTTPS URL を確認します。
 4. GitHub の **Settings → Secrets and variables → Actions** で以下を設定します。
 
    | 種別 | 名前 | 値 |
