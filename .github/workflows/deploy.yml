@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Activate on the DNS container after a successful build
+        description: Request deployment on the DNS container after a successful build
         type: boolean
         default: true
 
@@ -39,27 +39,27 @@ jobs:
       ((github.event_name == 'push' && vars.DNS_AUTO_DEPLOY == 'true') ||
       (github.event_name == 'workflow_dispatch' && inputs.deploy))
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 10
+    permissions:
+      id-token: write
     steps:
-      - name: Build and activate in the LXC container
-        shell: bash
+      - name: Join the deployment tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:dns-ci
+      - name: Queue the verified commit on the DNS container
         env:
-          DEPLOY_HOST: ${{ secrets.DNS_DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ vars.DNS_DEPLOY_PORT }}
-          DEPLOY_KEY: ${{ secrets.DNS_DEPLOY_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DNS_DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DNS_DEPLOY_TAILSCALE_HOST }}
+          DEPLOY_TOKEN: ${{ secrets.DNS_DEPLOY_TOKEN }}
+          DEPLOY_COMMIT: ${{ github.sha }}
         run: |
-          : "${DEPLOY_HOST:?Set DNS_DEPLOY_HOST}"
-          : "${DEPLOY_KEY:?Set DNS_DEPLOY_KEY}"
-          : "${DEPLOY_KNOWN_HOSTS:?Set DNS_DEPLOY_KNOWN_HOSTS}"
-
-          umask 077
-          ssh_dir=$(mktemp -d)
-          trap 'rm -rf -- "$ssh_dir"' EXIT
-          printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
-
-          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
-            -o "UserKnownHostsFile=$ssh_dir/known_hosts" \
-            -i "$ssh_dir/key" -p "${DEPLOY_PORT:-22}" -l dns-deploy -- "$DEPLOY_HOST"
+          : "${DEPLOY_HOST:?Set DNS_DEPLOY_TAILSCALE_HOST}"
+          : "${DEPLOY_TOKEN:?Set DNS_DEPLOY_TOKEN}"
+          status=$(curl --silent --show-error --fail-with-body --proto '=https' \
+            --connect-timeout 10 --max-time 20 --retry 2 --retry-connrefused \
+            --output /dev/null --write-out '%{response_code}' \
+            --header "Authorization: Bearer $DEPLOY_TOKEN" \
+            --data-binary "$DEPLOY_COMMIT" "https://$DEPLOY_HOST/deploy")
+          test "$status" = 202

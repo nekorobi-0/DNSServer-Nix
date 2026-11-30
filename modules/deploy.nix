@@ -2,6 +2,8 @@
 
 let
   deployUser = "dns-deploy";
+  queue = "/var/lib/dns-deploy-hook";
+  tokenFile = "/etc/dns-deploy/token";
   repository = "https://github.com/nekorobi-0/DNSServer-Nix.git";
   nix = lib.getExe' config.nix.package "nix";
   nixEnv = lib.getExe' config.nix.package "nix-env";
@@ -53,6 +55,31 @@ in
     '';
   };
 
+  services.tailscale = {
+    enable = true;
+    interfaceName = "userspace-networking";
+  };
+
+  systemd.services.dns-deploy-hook = {
+    description = "Accept deployment requests from Tailscale Serve";
+    wantedBy = [ "multi-user.target" ];
+    unitConfig.ConditionPathExists = tokenFile;
+    serviceConfig = {
+      DynamicUser = true;
+      StateDirectory = "dns-deploy-hook";
+      StateDirectoryMode = "0700";
+      LoadCredential = "token:${tokenFile}";
+      ExecStart = "${lib.getExe pkgs.python3} ${./deploy-hook.py}";
+      Restart = "on-failure";
+    };
+  };
+
+  systemd.paths.dns-deploy = {
+    description = "Watch for a verified DNS deployment request";
+    wantedBy = [ "multi-user.target" ];
+    pathConfig.PathExists = "${queue}/pending";
+  };
+
   systemd.services.dns-deploy = {
     description = "Build, activate and verify the DNS container system generation";
     restartIfChanged = false;
@@ -66,10 +93,25 @@ in
       TimeoutStartSec = "55min";
     };
     script = ''
+      requestedCommit=""
+      if test -f ${queue}/pending; then
+        mv -T -- ${queue}/pending "$STATE_DIRECTORY/request"
+        read -r requestedCommit < "$STATE_DIRECTORY/request"
+        if [[ ! "$requestedCommit" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "Invalid commit SHA in deployment request" >&2
+          exit 1
+        fi
+      fi
+
       git init --quiet repository
       cd repository
       timeout 2m git fetch --no-tags --depth=1 ${lib.escapeShellArg repository} refs/heads/main
-      git checkout --detach --force FETCH_HEAD
+      head=$(git rev-parse FETCH_HEAD)
+      if test -n "$requestedCommit" && test "$requestedCommit" != "$head"; then
+        printf 'Skipping %s because main is now %s\n' "$requestedCommit" "$head"
+        exit 0
+      fi
+      git checkout --detach --force "$head"
       git log -1 --oneline
 
       timeout 40m ${nix} build --no-update-lock-file --out-link "$STATE_DIRECTORY/candidate" \
@@ -91,6 +133,11 @@ in
         curl --fail --silent --show-error --max-time 2 http://127.0.0.1:8080/health >/dev/null &&
           check_authority +notcp && check_authority +tcp
       }
+
+      if test "$candidate" = "$previous" && check_dns; then
+        echo "This configuration is already active"
+        exit 0
+      fi
 
       ${nixEnv} --profile "$profile" --set "$candidate"
       if "$candidate/bin/switch-to-configuration" switch; then

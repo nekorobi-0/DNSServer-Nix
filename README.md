@@ -21,37 +21,31 @@ LXC 内でビルドできるよう Nix のビルドサンドボックスを既�
 
 ## GitHub Actions
 
-`main` への push では NixOS 構成をビルドし、ゾーンファイルを検証します。自動デプロイを有効にするには、初回セットアップ後に以下の接続設定を行います。
+`main` への push では NixOS 構成をビルドし、ゾーンファイルを検証します。デプロイを有効にすると、検証後に Tailscale GitHub Action が一時ノードを作り、CT の非公開 HTTPS エンドポイントに検証済みのコミット SHA を送ります。
 
-1. GitHub-hosted runner から LXC の SSH ポートに到達できる経路を用意します。ホスト側で接続を許可します。リポジトリの `main` を保護します。`main` にマージした NixOS 構成がコンテナで root 権限で反映されるためです。フォークに導入する場合は [modules/deploy.nix](modules/deploy.nix) のリポジトリ URL を変更します。[GitHub-hosted runner のプライベートネットワーク接続](https://docs.github.com/en/actions/concepts/runners/private-networking)
-2. 手元でデプロイ専用のキーペアを生成します。
-
-   ```bash
-   ssh-keygen -t ed25519 -f ~/.ssh/dns-deploy -C github-actions-dns
-   ```
-
-   公開鍵 `dns-deploy.pub` をコンテナに転送し、コンソールで登録します。自動実行に使用する秘密鍵のパスフレーズは空にします。
+1. CT を tailnet に参加させます。tailnet で MagicDNS と HTTPS を有効にし、CT のデバイスに `tag:dns-deploy` を付けます。Tailscale Serve が CT のループバック上の受信サービスへ転送します。[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
 
    ```sh
-   install -d -m 0755 /etc/ssh/authorized_keys.d
-   install -m 0644 dns-deploy.pub /etc/ssh/authorized_keys.d/dns-deploy
-   cat /etc/ssh/ssh_host_ed25519_key.pub
+   tailscale up --hostname=dns-deploy --accept-dns=false
+   tailscale serve --bg --https=443 http://127.0.0.1:8787
+   tailscale serve status
    ```
 
-3. GitHub の **Settings → Secrets and variables → Actions** で以下を設定します。
+2. Tailscale 側に `tag:dns-ci` と GitHub Actions 用の OIDC フェデレーテッド ID を作成します。**Auth Keys → Write** を付与し、このリポジトリの `main` に対応する `repo:nekorobi-0/DNSServer-Nix:ref:refs/heads/main` にサブジェクトを絞ります。tailnet のアクセスルールでは `tag:dns-ci` から `tag:dns-deploy` の `tcp:443` に接続できるようにします。`main` への変更は CT で root 権限で反映されるため、`main` を保護します。フォークで使う場合は [modules/deploy.nix](modules/deploy.nix) の取得先も変更します。[Tailscale GitHub Action の設定](https://tailscale.com/docs/integrations/github/github-action)
+3. CT の `/etc/dns-deploy/token` と GitHub Actions の `DNS_DEPLOY_TOKEN` に、同じデプロイ通知用トークンを設定します。CT 側のファイルは root 所有の `0600` にします。設定後、CT で `systemctl start dns-deploy-hook` を実行します。
+4. GitHub の **Settings → Secrets and variables → Actions** で以下を設定します。
 
    | 種別 | 名前 | 値 |
    | --- | --- | --- |
-   | Secret | `DNS_DEPLOY_HOST` | runner から到達できるホスト名または IP |
-   | Secret | `DNS_DEPLOY_KEY` | 生成した秘密鍵 `dns-deploy` の内容 |
-   | Secret | `DNS_DEPLOY_KNOWN_HOSTS` | `ホスト名 ssh-ed25519 公開鍵` の 1 行。鍵はコンテナのコンソールで取得したホスト公開鍵を使います。 |
-   | Variable | `DNS_DEPLOY_PORT` | 外部から接続する SSH ポート。省略時は `22`。 |
-   | Variable | `DNS_AUTO_DEPLOY` | `main` への push でビルド成功後にデプロイする場合は `true`。 |
+   | Variable | `TS_CLIENT_ID` | Tailscale フェデレーテッド ID の Client ID |
+   | Variable | `TS_AUDIENCE` | Tailscale フェデレーテッド ID の Audience |
+   | Variable | `DNS_DEPLOY_TAILSCALE_HOST` | `tailscale serve status` が示す HTTPS URL のホスト名 |
+   | Secret | `DNS_DEPLOY_TOKEN` | CT 側と共通のデプロイ通知用トークン |
+   | Variable | `DNS_AUTO_DEPLOY` | `main` への push でビルド成功後にデプロイする場合は `true` |
 
-   22 番以外を使う場合、`known_hosts` のホスト部分は `[ホスト名]:ポート` の形式にします。
-4. **Actions → Build and deploy DNS → Run workflow** から `main` を選択し、`deploy` をオンにして手動デプロイを確認します。ビルド検証だけを実行する場合は `deploy` をオフにします。
+5. **Actions → Build and deploy DNS → Run workflow** から `main` を選び、`deploy` をオンにすると受信サービスへの通知を確認できます。ビルド検証だけを実行する場合は `deploy` をオフにします。
 
-LXC は実行時点の `main` を取得します。連続 push や古いジョブの再実行で以前のコミットが再適用されるのを防ぐためです。ビルドは LXC 内で行い、ゾーンファイルを `named-checkzone` で検証します。ビルド成功後に構成を切り替え、CoreDNS のヘルスチェックと権威 SOA 応答を UDP／TCP で確認します。切り替えや確認に失敗すると、直前の NixOS 世代に戻します。ワークフローに処理結果が返り、コミットとビルドの詳細は LXC の journal に記録されます。
+受信サービスは通知をキューに入れてすぐ `202` を返します。CT は GitHub から `main` を取得し、通知された SHA がその先端と一致するときにビルドと切り替えを行います。連続 push では古い通知をスキップします。切り替えや CoreDNS のヘルスチェック、UDP／TCP の権威 SOA 確認に失敗した場合は、直前の NixOS 世代に戻します。Actions にはキューへの登録結果が表示され、実際の反映結果は CT の `journalctl -u dns-deploy -u dns-deploy-hook` で確認できます。
 
 ## DNS の確認
 
