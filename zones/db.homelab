@@ -1,7 +1,7 @@
 $ORIGIN homelab.
 $TTL 300
 @   IN SOA ns.homelab. hostmaster.homelab. (
-        2026113003 ; serial
+        2026113004 ; serial
         3600       ; refresh
         600        ; retry
         604800     ; expire
@@ -16,3 +16,10 @@ proxmox02  IN A  192.168.0.242
 proxmox03  IN A  192.168.0.243
 proxmox04  IN A  192.168.0.244
 nec-ap0    IN A  192.168.0.10
+
+nix-router  IN A  172.16.0.1
+onti-10G    IN A  172.16.0.2
+IX2215-0    IN A  192.168.0.3
+IX2215-1    IN A  192.168.0.1
+HPE1920S    IN A  10.0.1.2
+orangepiZ3  IN A  192.168.0.238
