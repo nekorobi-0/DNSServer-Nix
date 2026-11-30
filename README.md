@@ -29,15 +29,15 @@ LXC 内でビルドできるよう Nix のビルドサンドボックスを既�
    tailscale up --hostname=dns-deploy --accept-dns=false
    ```
 
-2. Tailscale 側に `tag:dns-ci` と GitHub Actions 用の OIDC フェデレーテッド ID を作成します。**Auth Keys → Write** を付与し、このリポジトリの `main` に対応する `repo:nekorobi-0/DNSServer-Nix:ref:refs/heads/main` にサブジェクトを絞ります。tailnet のアクセスルールでは `tag:dns-ci` から `tag:dns-deploy` の `tcp:443` に接続できるようにします。`main` への変更は CT で root 権限で反映されるため、`main` を保護します。フォークで使う場合は [modules/deploy.nix](modules/deploy.nix) の取得先も変更します。[Tailscale GitHub Action の設定](https://tailscale.com/docs/integrations/github/github-action)
-3. CT の `/etc/dns-deploy/token` と GitHub Actions の `DNS_DEPLOY_TOKEN` に、同じデプロイ通知用トークンを設定します。CT 側のファイルは root 所有の `0600` にします。設定後、CT で `systemctl start dns-deploy-serve` を実行し、`tailscale serve status` で HTTPS URL を確認します。
+2. Tailscale 側に `tag:dns-ci` と GitHub Actions 用の OIDC フェデレーテッド ID を作成します。発行元を `https://token.actions.githubusercontent.com` に設定し、**Auth Keys → Write** を `tag:dns-ci` に絞ります。このリポジトリで GitHub が発行する Subject は `repo:nekorobi-0@65654766/DNSServer-Nix@1476264838:ref:refs/heads/main` です。`workflow_ref` も `nekorobi-0/DNSServer-Nix/.github/workflows/deploy.yml@refs/heads/main` に絞ります。tailnet のアクセスルールでは `tag:dns-ci` から `tag:dns-deploy` の `tcp:443` に接続できるようにします。`main` への変更は CT で root 権限で反映されるため、`main` を保護します。フォークで使う場合は OIDC の値と [modules/deploy.nix](modules/deploy.nix) の取得先を変更します。[Tailscale GitHub Action の設定](https://tailscale.com/docs/integrations/github/github-action)
+3. CT の `/etc/dns-deploy/token` と GitHub Actions の `DNS_DEPLOY_TOKEN` に、同じデプロイ通知用トークンを設定します。CT 側のファイルは root 所有の `0600` にします。設定後、CT で `systemctl start dns-deploy-serve` を実行し、`tailscale serve status --json` の `Foreground` 内で HTTPS のホスト名を確認します。
 4. GitHub の **Settings → Secrets and variables → Actions** で以下を設定します。
 
    | 種別 | 名前 | 値 |
    | --- | --- | --- |
    | Variable | `TS_CLIENT_ID` | Tailscale フェデレーテッド ID の Client ID |
    | Variable | `TS_AUDIENCE` | Tailscale フェデレーテッド ID の Audience |
-   | Variable | `DNS_DEPLOY_TAILSCALE_HOST` | `tailscale serve status` が示す HTTPS URL のホスト名 |
+   | Variable | `DNS_DEPLOY_TAILSCALE_HOST` | Serve が表示する HTTPS のホスト名（ポート番号を除く） |
    | Secret | `DNS_DEPLOY_TOKEN` | CT 側と共通のデプロイ通知用トークン |
    | Variable | `DNS_AUTO_DEPLOY` | `main` への push でビルド成功後にデプロイする場合は `true` |
 

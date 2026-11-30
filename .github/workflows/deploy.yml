@@ -58,7 +58,7 @@ jobs:
           : "${DEPLOY_HOST:?Set DNS_DEPLOY_TAILSCALE_HOST}"
           : "${DEPLOY_TOKEN:?Set DNS_DEPLOY_TOKEN}"
           status=$(curl --silent --show-error --fail-with-body --proto '=https' \
-            --connect-timeout 10 --max-time 20 --retry 2 --retry-connrefused \
+            --connect-timeout 60 --max-time 75 --retry 2 --retry-connrefused \
             --output /dev/null --write-out '%{response_code}' \
             --header "Authorization: Bearer $DEPLOY_TOKEN" \
             --data-binary "$DEPLOY_COMMIT" "https://$DEPLOY_HOST/deploy")
