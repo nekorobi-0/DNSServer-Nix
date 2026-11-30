@@ -19,6 +19,8 @@
 
 ## GitHub Actions
 
+`main` への push では NixOS 構成をビルドし、ゾーンファイルを検証します。自動デプロイを有効にするには、初回セットアップ後に以下の接続設定を行います。
+
 1. GitHub-hosted runner から LXC の SSH ポートに到達できる経路を用意します。ホスト側で接続を許可します。リポジトリの `main` を保護します。`main` にマージした NixOS 構成がコンテナで root 権限で反映されるためです。フォークに導入する場合は [modules/deploy.nix](modules/deploy.nix) のリポジトリ URL を変更します。[GitHub-hosted runner のプライベートネットワーク接続](https://docs.github.com/en/actions/concepts/runners/private-networking)
 2. 手元でデプロイ専用のキーペアを生成します。
 
@@ -42,9 +44,10 @@
    | Secret | `DNS_DEPLOY_KEY` | 生成した秘密鍵 `dns-deploy` の内容 |
    | Secret | `DNS_DEPLOY_KNOWN_HOSTS` | `ホスト名 ssh-ed25519 公開鍵` の 1 行。鍵はコンテナのコンソールで取得したホスト公開鍵を使います。 |
    | Variable | `DNS_DEPLOY_PORT` | 外部から接続する SSH ポート。省略時は `22`。 |
+   | Variable | `DNS_AUTO_DEPLOY` | `main` への push でビルド成功後にデプロイする場合は `true`。 |
 
    22 番以外を使う場合、`known_hosts` のホスト部分は `[ホスト名]:ポート` の形式にします。
-4. `main` に push するか、**Actions → Build and deploy DNS → Run workflow** を実行します。
+4. **Actions → Build and deploy DNS → Run workflow** から `main` を選択し、`deploy` をオンにして手動デプロイを確認します。ビルド検証だけを実行する場合は `deploy` をオフにします。
 
 LXC は実行時点の `main` を取得します。連続 push や古いジョブの再実行で以前のコミットが再適用されるのを防ぐためです。ビルドは LXC 内で行い、ゾーンファイルを `named-checkzone` で検証します。ビルド成功後に構成を切り替え、CoreDNS のヘルスチェックと権威 SOA 応答を UDP／TCP で確認します。切り替えや確認に失敗すると、直前の NixOS 世代に戻します。ワークフローに処理結果が返り、コミットとビルドの詳細は LXC の journal に記録されます。
 

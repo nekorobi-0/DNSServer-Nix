@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Activate on the DNS container after a successful build
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -12,8 +17,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
+        with:
+          kvm: false
+      - name: Build the NixOS configuration and validate the DNS zone
+        run: nix build --no-update-lock-file --no-link .#nixosConfigurations.dns.config.system.build.toplevel
+
   deploy:
-    if: github.ref == 'refs/heads/main'
+    needs: build
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && vars.DNS_AUTO_DEPLOY == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.deploy))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
