@@ -23,6 +23,7 @@ in
 
   # The LXC host manages network addresses and firewall policy.
   networking.firewall.enable = false;
+  networking.nameservers = upstreams;
   services.resolved.enable = false;
   users.users.root.initialHashedPassword = "!";
 
